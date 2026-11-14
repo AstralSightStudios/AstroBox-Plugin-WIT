@@ -507,6 +507,96 @@ interface http-server {
     list-servers: func() -> list<server-info>;
 }
 
+// WebSocket 客户端：连到外部的 `ws://` / `wss://` 服务器。
+//
+// 连接由宿主建立并持有（`wss://` 用宿主内置的根证书校验），插件拿到的是一个连接 id。
+// 和发 HTTP 请求一样不需要额外权限。插件停止或热重载时，宿主会关掉它的全部连接。
+//
+// 收消息有两种方式，在 `connect` 时二选一：
+//
+//  * 推送：`connect-options.event-name` 填一个事件名。每收到一条，宿主以插件消息送进
+//    `on-event`（event-type 为 `plugin-message`），外层 payload 是
+//      {"eventName": "<事件名>", "payload": "<JSON 字符串>", "host": true}
+//    里层 payload 是下面三种之一（binary 的 data 是 base64）：
+//      {"id": 1, "type": "text",   "data": "..."}
+//      {"id": 1, "type": "binary", "data": "AAEC..."}
+//      {"id": 1, "type": "closed", "code": 1000, "reason": "...", "error": null}
+//    同一个连接上一条处理完（`on-event` 返回）才送下一条，所以顺序有保证；处理得慢，宿主就
+//    先不读，数据压在网络那头。宿主发的插件消息都带 `"host": true`，别的插件用 `event.send-event`
+//    广播的消息不会有，靠它就能分辨。JavaScript 插件请用这种方式。
+//
+//  * 拉取：`event-name` 留空，用 `receive` 一条条取，适合「发一条、等回复」的写法。
+//    宿主最多替你攒 16 MiB 没取走的消息，攒满就先不读。在 JavaScript 里等 `receive`
+//    会让整个插件停在那里，别这么用。
+//
+// 连接被对方关闭或异常断开时，插件会收到一次 closed（推送是 type=closed 的消息，拉取是
+// `receive` 返回 `closed`），之后这个 id 作废。插件自己调用 `close` 的连接不会再收到 closed。
+interface websocket {
+    record header {
+        name: string,
+        value: string,
+    }
+
+    record connect-options {
+        url: string,
+        // 额外的握手请求头，例如 Authorization、Origin、User-Agent。
+        // 握手本身要用的几个头（Host、Upgrade、Connection、Sec-WebSocket-*）不能改。
+        headers: list<header>,
+        // 想用的子协议（Sec-WebSocket-Protocol），按优先级排；不用就留空
+        protocols: list<string>,
+        // 填了就按推送方式收消息（见上），留空用 `receive` 拉取
+        event-name: option<string>,
+        // 建立连接（含 TLS 与握手）的超时，默认 15 秒，最多 120 秒
+        timeout-ms: option<u32>,
+        // 每隔多久发一次 ping 保活，最少 5 秒；连续两次收不到任何回应就当连接已断。
+        // 不填则不主动 ping（对方发来的 ping 宿主总会自动回 pong）。
+        ping-interval-ms: option<u32>,
+    }
+
+    record connection-info {
+        id: u32,
+        // 服务器选中的子协议，没选为 none
+        protocol: option<string>,
+        // 握手响应头（例如服务器下发的 Set-Cookie）
+        headers: list<header>,
+    }
+
+    variant message {
+        text(string),
+        binary(list<u8>),
+    }
+
+    record close-info {
+        // 对方给的关闭码；对方没给时是 1005，异常断开时是 1006
+        code: u16,
+        reason: string,
+        // 异常断开的原因（网络中断、协议错误、消息超过上限、保活超时……）；正常关闭为 none
+        error: option<string>,
+    }
+
+    variant incoming {
+        text(string),
+        binary(list<u8>),
+        closed(close-info),
+    }
+
+    // 连接服务器，握手成功后返回。握手被拒（例如服务器回 401）时错误里带状态码。
+    // 每个插件最多同时开 16 个连接。
+    connect: async func(options: connect-options) -> result<connection-info, string>;
+
+    // 发一条消息，写进网络后返回。单条最多 16 MiB；30 秒还没写出去按失败处理。
+    send: async func(id: u32, message: message) -> result<_, string>;
+
+    // 拉取方式下取下一条。timeout-ms 内没有新消息返回 `none`，省略表示一直等。
+    // 推送方式的连接不能用它。
+    receive: async func(id: u32, timeout-ms: option<u64>) -> result<option<incoming>, string>;
+
+    // 关闭连接。code 默认 1000（正常关闭），只能用 1000–1003、1007–1013 或 3000–4999；
+    // reason 最多 123 字节。调用后这个 id 立即作废，关闭握手由宿主在后台做完。
+    // 已经被对方关掉、还没取走 closed 的连接也可以 close，用来丢掉它。
+    close: async func(id: u32, code: option<u16>, reason: option<string>) -> result<_, string>;
+}
+
 // 应用内浏览器。
 //
 // 主用途是复刻第三方应用的登录流程：用它打开对方的 OAuth 授权页，并把回调地址
