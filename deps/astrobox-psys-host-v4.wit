@@ -380,6 +380,34 @@ interface queue {
     // 是否自动开始跟随用户的「自动安装本地资源」设置。
     enqueue-install: async func(task: install-task) -> result<string, string>;
 
+    // 扩展的资源包类型（含 Canopus 模块与 CRPack 资源包）。
+    // 保留上面的 `resource-type` / `install-task` / `enqueue-install` 以兼容已编译的旧版 Level 4 插件。
+    enum package-type {
+        quickapp,
+        watchface,
+        firmware,
+        canopus,
+        res-pack,
+    }
+
+    record package-install-task {
+        // 队列里显示的名字
+        name: string,
+        // 队列里显示的副标题；留空则按资源类型给一个默认说明
+        description: option<string>,
+        // 队列里显示的图标：https URL 或 data URL
+        icon: option<string>,
+        // 目标设备（已连接设备的地址，见 `device.get-connected-device-list`）
+        device-addr: string,
+        res-type: package-type,
+        source: install-source,
+        // 仅表盘：改写表盘 ID
+        watchface-id: option<string>,
+    }
+
+    // 与 `enqueue-install` 相同，但支持 `canopus` 与 `res-pack`（CRPack）。
+    enqueue-package: async func(task: package-install-task) -> result<string, string>;
+
     // 取消当前插件自己入队、还没开始安装的任务（排队、等设备、等重试中的），
     // 之后会收到一条 status 为 canceled 的 `queue.task`。
     // 已经开始安装的任务取消不了，已结束的任务也不能再取消，二者都返回错误；
