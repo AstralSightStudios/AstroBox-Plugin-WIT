@@ -164,9 +164,52 @@ world psys-plugin-resource-install-export {
   export astrobox:psys-plugin-v4/resource-install;
 }
 
-// Level 2/3/4 插件在自己的 world 中同时 include 原有 world 和 psys-storage 即可使用。
+// Level 2 至 5 的组件插件在自己的 world 中同时 include 原有 world 和 psys-storage 即可使用。
 // 导入 storage 时默认挂载 /data 和 /cache。manifest.json 的 storage_dirs 可显式开启或关闭挂载。
 // 挂载后，WASI 的相对路径 data/ 和 cache/ 也可能指向对应的挂载目录。
 world psys-storage {
   import astrobox:psys-host/storage;
+}
+
+// Keep the established non-UI capabilities available to component backends.
+world psys-world-v5 {
+  import astrobox:psys-host-v4/os;
+  import astrobox:psys-host-v4/transport;
+  import astrobox:psys-host-v4/clipboard;
+  import astrobox:psys-host-v4/dialog;
+  import astrobox:psys-host-v4/device;
+  import astrobox:psys-web-v5/register;
+  import astrobox:psys-host-v4/event;
+  import astrobox:psys-host-v4/provider-callback;
+  import astrobox:psys-host-v4/queue;
+  import astrobox:psys-host-v4/timer;
+  import astrobox:psys-host-v4/interconnect;
+  import astrobox:psys-host-v4/thirdpartyapp;
+  import astrobox:psys-host-v4/watchface;
+  import astrobox:psys-host-v4/i18n;
+  import astrobox:psys-host-v4/http-server;
+  import astrobox:psys-host-v4/browser;
+  import astrobox:psys-host-v4/notification;
+  import astrobox:psys-host-v4/account;
+  import astrobox:psys-host-v4/canopusconnect;
+  import astrobox:psys-host-v4/mass;
+  import astrobox:psys-host-v4/websocket;
+  // Raw TCP/UDP are optional standards imports (wasi:sockets@0.3.0), not an AstroBox interface in v5.
+  import astrobox:psys-web-v5/host;
+
+  export astrobox:psys-web-v5/backend;
+}
+
+// Component authors can target this world for standard WASI 0.3 networking.
+world psys-world-v5-sockets {
+  include psys-world-v5;
+  import wasi:sockets/types@0.3.0;
+  import wasi:sockets/ip-name-lookup@0.3.0;
+}
+
+// Used by the host together with the shared non-UI linker bindings.
+world psys-web-v5-bindings {
+  import astrobox:psys-web-v5/host;
+  import astrobox:psys-web-v5/register;
+  export astrobox:psys-web-v5/backend;
 }
