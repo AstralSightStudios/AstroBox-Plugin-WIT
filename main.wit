@@ -164,6 +164,13 @@ world psys-plugin-resource-install-export {
   export astrobox:psys-plugin-v4/resource-install;
 }
 
+// Level 2 至 5 的组件插件在自己的 world 中同时 include 原有 world 和 psys-storage 即可使用。
+// 导入 storage 时默认挂载 /data 和 /cache。manifest.json 的 storage_dirs 可显式开启或关闭挂载。
+// 挂载后，WASI 的相对路径 data/ 和 cache/ 也可能指向对应的挂载目录。
+world psys-storage {
+  import astrobox:psys-host/storage;
+}
+
 // Keep the established non-UI capabilities available to component backends.
 world psys-world-v5 {
   import astrobox:psys-host-v4/os;
