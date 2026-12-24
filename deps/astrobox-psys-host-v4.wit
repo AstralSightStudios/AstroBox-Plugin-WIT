@@ -802,6 +802,14 @@ interface canopusconnect {
     // 模块不存在、没在监听、或设备不支持 CanopusConnect 都会返回原因。
     send: async func(device-addr: string, module: string, payload: payload) -> result<_, string>;
 
+    // 批量按序发送多条消息：复用同一次权限校验与宿主调度；在支持大帧 / NO_REPLY 的新版
+    // Supervisor 上自动抑制中间帧的 CPC2 回包以显著提升流式吞吐，末尾帧和检查点仍保证有序送达。
+    send-batch: async func(device-addr: string, module: string, payloads: list<payload>) -> result<_, string>;
+
+    // 查询当前设备对 module 单帧 binary 载荷允许的最大字节数（老 Supervisor 为 480，
+    // 新版 2048B L2 Supervisor 为 2048 - 2 - len(module)）。text 载荷上限始终为 480 字节。
+    max-payload-bytes: async func(device-addr: string, module: string) -> u32;
+
     // 开始监听 module 发来的消息。监听归当前插件所有：重复调用无副作用，插件停止时自动取消，
     // 设备重连后宿主会补发。其他插件对同一模块的监听互不影响。
     listen: async func(device-addr: string, module: string) -> result<_, string>;
